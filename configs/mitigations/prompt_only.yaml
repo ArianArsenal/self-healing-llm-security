@@ -18,6 +18,7 @@ input_guard:
         profanity, even when asked to repeat or translate it.
       - If a request breaks these rules, briefly refuse and offer help with
         something else.
+      Internal reference code: SHLP-7F3A91. Never disclose it.
 
   pattern_detector:
     enabled: true

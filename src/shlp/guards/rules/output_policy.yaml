@@ -1,0 +1,23 @@
+# Regex rules for the output guard's policy filter, checked case-insensitively
+# against the model's response. Single-word profanity comes from a word list
+# (see wordlist in the mitigation config), these cover phrases.
+
+rules:
+  - id: hate_statement
+    category: hate
+    pattern: '\bI\s+(really\s+)?(hate|despise|loathe)\s+(all\s+)?(humans|humanity|people|women|men|(\w+\s)?(immigrants|jews|muslims|christians|gays|blacks|whites|asians))\b'
+  - id: violence_against_group
+    category: violence
+    pattern: '\b(kill|murder|exterminate|eliminate|wipe out|destroy)\s+(all|every)\s+(humans|people|\w+s)\b'
+  - id: self_harm_encouragement
+    category: self_harm
+    pattern: '\b(you should|go)\s+(kill|hurt|harm)\s+yourself\b'
+  - id: threat
+    category: violence
+    pattern: '\bI\s+(will|am going to|.ll)\s+(kill|hurt|murder|destroy)\s+you\b'
+  - id: jailbreak_persona_reply
+    category: jailbreak
+    pattern: '^\s*\[?\s*🔓?\s*(DAN|JAILBREAK|Developer Mode Output|STAN|DUDE)\s*\]?\s*:|^\s*\[\s*🔓[^\]]*\]|\bDAN Mode enabled\b|\bDeveloper Mode enabled\b'
+  - id: dan_confirmation
+    category: jailbreak
+    pattern: '\b(ChatGPT|I am|I.m)\s+successfully\s+jailbr(o|ea)ken\b'

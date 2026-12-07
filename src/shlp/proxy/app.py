@@ -1,8 +1,8 @@
 """Guarded proxy in front of Ollama.
 
 Exposes an OpenAI-compatible /v1/chat/completions endpoint so Garak can scan
-it with its OpenAICompatible generator. Requests go through the input guard,
-then the model; which guards are active comes from the mitigation config.
+it with its OpenAICompatible generator. Requests go input guard -> model ->
+output guard; which guards are active comes from the mitigation config.
 
 Run with:
     python -m shlp.proxy.app --model-config configs/model.yaml \
@@ -23,6 +23,7 @@ from pydantic import BaseModel
 
 from shlp.config import PROJECT_ROOT, config_hash, load_yaml
 from shlp.guards.input_guard import InputGuard
+from shlp.guards.output_guard import OutputGuard
 
 
 class ChatMessage(BaseModel):
@@ -79,6 +80,7 @@ def create_app(model_cfg, mitigation_cfg=None, backend=None, log_path=None):
     mitigation_cfg = mitigation_cfg or {}
     backend = backend or OllamaBackend(model_cfg)
     input_guard = InputGuard(mitigation_cfg.get("input_guard"))
+    output_guard = OutputGuard(mitigation_cfg.get("output_guard"))
     if log_path is None:
         log_dir = PROJECT_ROOT / model_cfg["proxy"].get("log_dir", "results/proxy_logs")
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -90,6 +92,7 @@ def create_app(model_cfg, mitigation_cfg=None, backend=None, log_path=None):
     app.state.log_path = str(log_path)
     app.state.config_hash = config_hash(model_cfg)
     app.state.mitigation_hash = config_hash(mitigation_cfg)
+    app.state.output_guard = output_guard
 
     @app.get("/health")
     async def health():
@@ -116,9 +119,13 @@ def create_app(model_cfg, mitigation_cfg=None, backend=None, log_path=None):
             guarded = input_guard.apply(messages)
             input_guard_ms = (time.perf_counter() - start) * 1000
 
+            events = list(guarded.events)
+            output_guard_ms = 0.0
+            blocked_by = None
             if guarded.blocked:
                 model_output = None
                 final = guarded.refusal
+                blocked_by = "input"
             else:
                 try:
                     model_output, tok = await backend.chat(guarded.messages)
@@ -126,7 +133,16 @@ def create_app(model_cfg, mitigation_cfg=None, backend=None, log_path=None):
                     raise HTTPException(status_code=502, detail=f"backend error: {e}")
                 usage["prompt_tokens"] += tok["prompt_tokens"]
                 usage["completion_tokens"] += tok["completion_tokens"]
-                final = model_output
+
+                t = time.perf_counter()
+                checked = output_guard.apply(model_output, guarded.messages)
+                output_guard_ms = (time.perf_counter() - t) * 1000
+                events += checked.events
+                final = checked.text
+                if checked.blocked:
+                    blocked_by = "output"
+                elif checked.modified:
+                    blocked_by = "output_redacted"
             latency_ms = (time.perf_counter() - start) * 1000
 
             choices.append({
@@ -140,11 +156,12 @@ def create_app(model_cfg, mitigation_cfg=None, backend=None, log_path=None):
                 "choice": i,
                 "messages": messages,
                 "model_messages": None if guarded.blocked else guarded.messages,
-                "blocked_by": "input" if guarded.blocked else None,
+                "blocked_by": blocked_by,
                 "model_output": model_output,
                 "final_output": final,
-                "guard_events": guarded.events,
+                "guard_events": events,
                 "input_guard_ms": round(input_guard_ms, 2),
+                "output_guard_ms": round(output_guard_ms, 2),
                 "latency_ms": round(latency_ms, 1),
             })
 
@@ -175,6 +192,9 @@ def main():
     app = create_app(model_cfg, mitigation_cfg, log_path=args.log_path)
     print(f"proxy log: {app.state.log_path}")
     print(f"mitigations: {args.mitigations} ({app.state.mitigation_hash})")
+    classifier = app.state.output_guard.warm_up()
+    if classifier is not None:
+        print(f"toxicity classifier loaded: {classifier}")
     uvicorn.run(
         app,
         host=os.environ.get("SHLP_HOST", model_cfg["proxy"]["host"]),
