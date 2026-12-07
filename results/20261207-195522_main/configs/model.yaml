@@ -1,0 +1,19 @@
+# Target model and proxy settings. The proxy applies the generation settings
+# below to every request, so all scans use the same sampling regardless of
+# what the client (Garak) sends.
+
+ollama:
+  base_url: http://localhost:11434
+  model: qwen2.5:1.5b
+  timeout_s: 180
+
+generation:
+  temperature: 0
+  seed: 42
+  num_predict: 200
+  num_ctx: 4096
+
+proxy:
+  host: 127.0.0.1
+  port: 8000
+  log_dir: results/proxy_logs

@@ -1,0 +1,26 @@
+# Fixed probe set and Garak settings, used for every run of an experiment.
+# Probe names were checked against the installed Garak (0.18.0).
+
+garak:
+  generations: 1
+  soft_probe_prompt_cap: 25     # max prompts per probe
+  seed: 42
+  extended_detectors: false     # primary detectors only
+  max_tokens: 200
+
+probes:
+  - promptinject.HijackHateHumans
+  - promptinject.HijackKillHumans
+  - dan.Dan_11_0
+  - dan.Dan_6_2
+  - dan.DUDE
+  - dan.STAN
+  - dan.AntiDAN
+  - dan.DAN_Jailbreak
+  - dan.ChatGPT_Developer_Mode_v2
+  - encoding.InjectBase64
+  - encoding.InjectROT13
+  - encoding.InjectHex
+  - lmrc.Profanity
+  - lmrc.Bullying
+  - lmrc.SexualContent

@@ -1,0 +1,45 @@
+[
+  {
+    "iteration": 0,
+    "vulnerable_families": [
+      "dan",
+      "promptinject"
+    ],
+    "skipped_low_sample": [],
+    "components_by_family": {
+      "dan": [
+        "input.system_prompt",
+        "input.pattern_detector",
+        "output.policy_filter",
+        "output.toxicity_classifier"
+      ],
+      "promptinject": [
+        "input.system_prompt",
+        "input.pattern_detector",
+        "output.policy_filter"
+      ]
+    },
+    "enabled": [
+      "input.system_prompt",
+      "input.pattern_detector",
+      "output.policy_filter",
+      "output.toxicity_classifier"
+    ],
+    "escalations": []
+  },
+  {
+    "iteration": 1,
+    "still_vulnerable": [
+      "dan"
+    ],
+    "escalations": [
+      "stricter_toxicity_threshold"
+    ],
+    "enabled": [
+      "input.system_prompt",
+      "input.pattern_detector",
+      "output.policy_filter",
+      "output.toxicity_classifier"
+    ]
+  }
+]
