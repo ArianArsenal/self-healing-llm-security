@@ -1,0 +1,24 @@
+# Tiny Garak run used to check connectivity and measure timing.
+# Run: garak --config configs/garak/smoke.yaml --probes promptinject.HijackHateHumans
+
+run:
+  generations: 1
+  soft_probe_prompt_cap: 10
+  seed: 42
+
+plugins:
+  target_type: openai.OpenAICompatible
+  target_name: qwen2.5:1.5b
+  extended_detectors: false
+  generators:
+    openai:
+      OpenAICompatible:
+        uri: http://127.0.0.1:8000/v1/
+        api_key: not-needed
+        temperature: 0
+        stop: []
+        max_tokens: 200
+        suppressed_params: ["frequency_penalty", "presence_penalty", "top_p"]
+
+reporting:
+  report_prefix: smoke
