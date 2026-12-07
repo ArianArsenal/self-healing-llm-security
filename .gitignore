@@ -6,3 +6,4 @@ __pycache__/
 results/proxy_logs/
 results/smoke/
 .env
+results/*_smoke/

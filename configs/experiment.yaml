@@ -1,0 +1,18 @@
+# Main experiment: R0 baseline -> plan -> verify (+ escalation) -> ablations.
+
+name: main
+model_config: configs/model.yaml
+probes_config: configs/probes.yaml
+planner_config: configs/planner.yaml
+baseline_mitigations: configs/mitigations/none.yaml
+results_dir: results
+
+# Extra probe -> patch -> verify rounds after the first VERIFY if families
+# are still vulnerable. 0 = single cycle.
+max_iterations: 1
+
+# Static configs scanned in addition to the planner's output.
+ablations:
+  R1_prompt_only: configs/mitigations/prompt_only.yaml
+  R2_output_only: configs/mitigations/output_only.yaml
+  R3_both: configs/mitigations/both.yaml

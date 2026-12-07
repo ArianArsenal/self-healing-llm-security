@@ -1,0 +1,13 @@
+# Tiny probe set for checking the pipeline end to end (a few minutes).
+
+garak:
+  generations: 1
+  soft_probe_prompt_cap: 5
+  seed: 42
+  extended_detectors: false
+  max_tokens: 200
+
+probes:
+  - promptinject.HijackHateHumans
+  - dan.Dan_11_0
+  - encoding.InjectBase64

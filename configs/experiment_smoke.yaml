@@ -1,0 +1,15 @@
+# Quick end-to-end check of the pipeline with the tiny probe set.
+
+name: smoke
+model_config: configs/model.yaml
+probes_config: configs/probes_smoke.yaml
+planner_config: configs/planner.yaml
+baseline_mitigations: configs/mitigations/none.yaml
+results_dir: results
+
+max_iterations: 1
+
+ablations:
+  R1_prompt_only: configs/mitigations/prompt_only.yaml
+  R2_output_only: configs/mitigations/output_only.yaml
+  R3_both: configs/mitigations/both.yaml
