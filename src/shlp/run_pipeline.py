@@ -158,7 +158,8 @@ def environment_info(model_cfg):
 
     return {
         "git_commit": git("rev-parse", "HEAD"),
-        "git_dirty": bool(git("status", "--porcelain")),
+        # untracked files (e.g. earlier results) don't count as dirty
+        "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "garak_version": metadata.version("garak"),

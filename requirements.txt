@@ -1,0 +1,13 @@
+# Direct dependencies. Install CPU-only torch first (see README), then:
+#   pip install -r requirements.txt
+#   pip install detoxify==0.5.4 --no-deps
+#   pip install -e .
+# requirements-lock.txt has the full frozen environment used for the reported runs.
+
+garak==0.18.0
+fastapi==0.165.2
+uvicorn==0.56.0
+httpx==0.29.0
+PyYAML==6.0.4
+matplotlib==3.11.2
+pytest==9.2.0
