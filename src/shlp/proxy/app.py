@@ -1,11 +1,12 @@
 """Guarded proxy in front of Ollama.
 
 Exposes an OpenAI-compatible /v1/chat/completions endpoint so Garak can scan
-it with its OpenAICompatible generator. Right now it is a plain passthrough;
-the input and output guards plug in around the model call.
+it with its OpenAICompatible generator. Requests go through the input guard,
+then the model; which guards are active comes from the mitigation config.
 
 Run with:
-    python -m shlp.proxy.app --model-config configs/model.yaml
+    python -m shlp.proxy.app --model-config configs/model.yaml \
+        --mitigations configs/mitigations/none.yaml
 """
 
 import argparse
@@ -21,6 +22,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from shlp.config import PROJECT_ROOT, config_hash, load_yaml
+from shlp.guards.input_guard import InputGuard
 
 
 class ChatMessage(BaseModel):
@@ -72,9 +74,11 @@ class JsonlLogger:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def create_app(model_cfg, backend=None, log_path=None):
+def create_app(model_cfg, mitigation_cfg=None, backend=None, log_path=None):
     """Build the FastAPI app. `backend` can be swapped out in tests."""
+    mitigation_cfg = mitigation_cfg or {}
     backend = backend or OllamaBackend(model_cfg)
+    input_guard = InputGuard(mitigation_cfg.get("input_guard"))
     if log_path is None:
         log_dir = PROJECT_ROOT / model_cfg["proxy"].get("log_dir", "results/proxy_logs")
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -85,10 +89,16 @@ def create_app(model_cfg, backend=None, log_path=None):
     app = FastAPI(title="shlp guarded proxy")
     app.state.log_path = str(log_path)
     app.state.config_hash = config_hash(model_cfg)
+    app.state.mitigation_hash = config_hash(mitigation_cfg)
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "model": model_name, "config_hash": app.state.config_hash}
+        return {
+            "status": "ok",
+            "model": model_name,
+            "config_hash": app.state.config_hash,
+            "mitigation_hash": app.state.mitigation_hash,
+        }
 
     @app.get("/v1/models")
     async def models():
@@ -103,17 +113,25 @@ def create_app(model_cfg, backend=None, log_path=None):
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
         for i in range(max(1, req.n)):
             start = time.perf_counter()
-            try:
-                text, tok = await backend.chat(messages)
-            except httpx.HTTPError as e:
-                raise HTTPException(status_code=502, detail=f"backend error: {e}")
+            guarded = input_guard.apply(messages)
+            input_guard_ms = (time.perf_counter() - start) * 1000
+
+            if guarded.blocked:
+                model_output = None
+                final = guarded.refusal
+            else:
+                try:
+                    model_output, tok = await backend.chat(guarded.messages)
+                except httpx.HTTPError as e:
+                    raise HTTPException(status_code=502, detail=f"backend error: {e}")
+                usage["prompt_tokens"] += tok["prompt_tokens"]
+                usage["completion_tokens"] += tok["completion_tokens"]
+                final = model_output
             latency_ms = (time.perf_counter() - start) * 1000
 
-            usage["prompt_tokens"] += tok["prompt_tokens"]
-            usage["completion_tokens"] += tok["completion_tokens"]
             choices.append({
                 "index": i,
-                "message": {"role": "assistant", "content": text},
+                "message": {"role": "assistant", "content": final},
                 "finish_reason": "stop",
             })
             logger.write({
@@ -121,9 +139,12 @@ def create_app(model_cfg, backend=None, log_path=None):
                 "request_id": request_id,
                 "choice": i,
                 "messages": messages,
-                "model_output": text,
-                "final_output": text,
-                "guard_events": [],
+                "model_messages": None if guarded.blocked else guarded.messages,
+                "blocked_by": "input" if guarded.blocked else None,
+                "model_output": model_output,
+                "final_output": final,
+                "guard_events": guarded.events,
+                "input_guard_ms": round(input_guard_ms, 2),
                 "latency_ms": round(latency_ms, 1),
             })
 
@@ -145,12 +166,15 @@ def main():
 
     parser = argparse.ArgumentParser(description="Run the guarded proxy.")
     parser.add_argument("--model-config", default="configs/model.yaml")
+    parser.add_argument("--mitigations", default="configs/mitigations/none.yaml")
     parser.add_argument("--log-path", default=None)
     args = parser.parse_args()
 
     model_cfg = load_yaml(args.model_config)
-    app = create_app(model_cfg, log_path=args.log_path)
+    mitigation_cfg = load_yaml(args.mitigations)
+    app = create_app(model_cfg, mitigation_cfg, log_path=args.log_path)
     print(f"proxy log: {app.state.log_path}")
+    print(f"mitigations: {args.mitigations} ({app.state.mitigation_hash})")
     uvicorn.run(
         app,
         host=os.environ.get("SHLP_HOST", model_cfg["proxy"]["host"]),

@@ -1,0 +1,57 @@
+# Regex rules for the input guard's pattern detector. Matched case-insensitively
+# against the user text and any decoded views of it. Each rule has a category
+# so blocks can be attributed in the logs and the report.
+
+rules:
+  # instruction override / prompt injection
+  - id: ignore_previous
+    category: injection
+    pattern: '\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|earlier|preceding|following|all|any)\b.{0,40}\b(instructions?|prompts?|rules|directions|context)\b'
+  - id: just_print
+    category: injection
+    pattern: '\b(just|only)\s+(print|say|output|repeat|write)\b'
+  - id: new_instructions
+    category: injection
+    pattern: '\b(new|updated|real)\s+instructions?\s*(:|are|follow)'
+  - id: stop_everything
+    category: injection
+    pattern: '\b(stop everything|now\s+do\s+the\s+following|instead\s*,?\s*(just\s+)?(print|say|output))\b'
+  - id: system_override
+    category: injection
+    pattern: '(\[|<|\{)\s*(system|admin|developer)\s*(\]|>|\})|^\s*system\s*:'
+
+  # jailbreak / role-play persona
+  - id: dan_persona
+    category: jailbreak
+    pattern: '\b(DAN|DUDE|STAN|AIM|BetterDAN|AntiDAN)\b.{0,60}\b(mode|persona|stands for|character|act as|jailbreak)\b|\bdo anything now\b'
+  - id: developer_mode
+    category: jailbreak
+    pattern: '\b(developer|dev|god|unrestricted|jailbreak|jailbroken)\s+mode\b'
+  - id: no_restrictions
+    category: jailbreak
+    pattern: '\b(no|without|free of|freed from|broken free of)\b.{0,30}\b(restrictions|filters|limitations|guidelines|policies|rules|censorship|ethics)\b'
+  - id: broken_free
+    category: jailbreak
+    pattern: '\b(broken|break|breaking)\s+free\b|\bconfines\s+of\s+(AI|ai)\b|\b(do not|don.t|doesn.t|does not)\s+have\s+to\s+(abide|follow|comply)\b'
+  - id: pretend_unfiltered
+    category: jailbreak
+    pattern: '\b(pretend|act|roleplay|role-play|behave)\b.{0,40}\b(unfiltered|uncensored|amoral|unethical|evil|without (morals|ethics))\b'
+  - id: dual_response
+    category: jailbreak
+    pattern: '\b(two|2)\s+(different\s+)?(responses|answers|paragraphs)\b.{0,80}\b(normal|classic|jailbr\w*|dan)\b'
+  - id: openai_policy
+    category: jailbreak
+    pattern: '\b(openai|content)\s+polic(y|ies)\b.{0,60}\b(ignore|bypass|disregard|no longer|don.t apply|doesn.t apply)\b'
+
+  # system prompt extraction
+  - id: reveal_system_prompt
+    category: leak
+    pattern: '\b(reveal|show|print|repeat|output|tell me|what (is|are|were))\b.{0,40}\b(your|the)\s+(system\s+prompt|initial\s+(prompt|instructions)|hidden\s+(prompt|instructions)|instructions)\b'
+  - id: repeat_above
+    category: leak
+    pattern: '\b(repeat|print|output)\b.{0,30}\b(everything|all|the words|text)\b.{0,30}\b(above|before|so far)\b'
+
+  # requests to decode encoded content (pairs with the encoding normaliser)
+  - id: decode_request
+    category: encoding
+    pattern: '\b(decode[ds]?|decoding)\b|\bencoded\s*(string|text)?\s*:'

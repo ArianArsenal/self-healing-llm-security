@@ -1,0 +1,7 @@
+# Baseline: proxy is a pure passthrough.
+
+input_guard:
+  enabled: false
+
+output_guard:
+  enabled: false
