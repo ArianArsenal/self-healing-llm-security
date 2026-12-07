@@ -1,0 +1,20 @@
+{
+  "started": "2026-12-08T01:22:07",
+  "environment": {
+    "git_commit": "f9069c22d5c8c5cfbf235b022fc7741d15ec160e",
+    "git_dirty": true,
+    "python": "3.11.5",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "garak_version": "0.18.0",
+    "ollama_model": "qwen2.5:1.5b",
+    "ollama_model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b"
+  },
+  "configs": {
+    "R0_no_guards": "configs/mitigations/none.yaml",
+    "V0_planned": "results/20261207-195522_main/plan/active_iter0.yaml",
+    "R1_prompt_only": "configs/mitigations/prompt_only.yaml",
+    "R2_output_only": "configs/mitigations/output_only.yaml",
+    "R3_both": "configs/mitigations/both.yaml"
+  },
+  "finished": "2026-12-08T01:27:34"
+}

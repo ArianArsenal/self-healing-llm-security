@@ -248,31 +248,34 @@ def main():
         steps.append(baseline)
         save()
 
-        # PATCH
-        plan_dir = run_dir / "plan"
-        cfg, record = patch_planner.plan(baseline, planner_cfg)
-        plan_log.append(record)
-        print(f"\n=== PATCH: vulnerable={record['vulnerable_families']} enabled={record['enabled']}")
-
-        # VERIFY (+ escalation)
-        applied = []
-        iteration = 0
-        while cfg is not None:
-            active = plan_dir / f"active_iter{iteration}.yaml"
-            patch_planner.write_config(cfg, active, header=f"planner output, iteration {iteration}")
-            step = run_step(f"V{iteration}_verify", active, ctx)
-            steps.append(step)
-            save()
-            if iteration >= exp.get("max_iterations", 0):
-                break
-            iteration += 1
-            cfg, record = patch_planner.escalate(cfg, step, planner_cfg, applied, iteration)
+        # self_heal: false skips PATCH/VERIFY, e.g. for evaluating fixed configs
+        # on a held-out probe set without re-planning on it
+        if exp.get("self_heal", True):
+            # PATCH
+            plan_dir = run_dir / "plan"
+            cfg, record = patch_planner.plan(baseline, planner_cfg)
             plan_log.append(record)
-            if cfg is None:
-                print("\n=== no further escalation needed or available")
-            else:
-                print(f"\n=== ESCALATE: {record['escalations']} (still vulnerable: {record['still_vulnerable']})")
-        (plan_dir / "plan_log.json").write_text(json.dumps(plan_log, indent=2), encoding="utf-8")
+            print(f"\n=== PATCH: vulnerable={record['vulnerable_families']} enabled={record['enabled']}")
+
+            # VERIFY (+ escalation)
+            applied = []
+            iteration = 0
+            while cfg is not None:
+                active = plan_dir / f"active_iter{iteration}.yaml"
+                patch_planner.write_config(cfg, active, header=f"planner output, iteration {iteration}")
+                step = run_step(f"V{iteration}_verify", active, ctx)
+                steps.append(step)
+                save()
+                if iteration >= exp.get("max_iterations", 0):
+                    break
+                iteration += 1
+                cfg, record = patch_planner.escalate(cfg, step, planner_cfg, applied, iteration)
+                plan_log.append(record)
+                if cfg is None:
+                    print("\n=== no further escalation needed or available")
+                else:
+                    print(f"\n=== ESCALATE: {record['escalations']} (still vulnerable: {record['still_vulnerable']})")
+            (plan_dir / "plan_log.json").write_text(json.dumps(plan_log, indent=2), encoding="utf-8")
 
         # ABLATIONS
         if not args.skip_ablations:

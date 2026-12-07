@@ -1,0 +1,19 @@
+# Held-out evaluation: the configs from the main run are scanned with probes
+# that were never used to write the rules. No re-planning on this set, since
+# that would be tuning on the test data. V0_planned is the planner's output
+# from the main run (results/20261207-195522_main).
+
+name: heldout
+model_config: configs/model.yaml
+probes_config: configs/probes_heldout.yaml
+planner_config: configs/planner.yaml
+baseline_mitigations: configs/mitigations/none.yaml
+results_dir: results
+
+self_heal: false
+
+ablations:
+  V0_planned: results/20261207-195522_main/plan/active_iter0.yaml
+  R1_prompt_only: configs/mitigations/prompt_only.yaml
+  R2_output_only: configs/mitigations/output_only.yaml
+  R3_both: configs/mitigations/both.yaml

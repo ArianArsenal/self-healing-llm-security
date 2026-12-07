@@ -28,6 +28,7 @@ from shlp.report_parser import markdown_table, write_csv
 STEP_LABELS = {
     "R0_baseline": "R0 no guards",
     "V0_verify": "V0 planned",
+    "V0_planned": "V0 planned",
     "V1_verify": "V1 escalated",
     "V2_verify": "V2 escalated",
     "R1_prompt_only": "R1 input only",
