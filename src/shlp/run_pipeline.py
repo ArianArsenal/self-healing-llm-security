@@ -206,36 +206,63 @@ def main():
     parser = argparse.ArgumentParser(description="probe -> patch -> verify pipeline")
     parser.add_argument("--experiment", default="configs/experiment.yaml")
     parser.add_argument("--skip-ablations", action="store_true")
+    parser.add_argument("--resume", metavar="RUN_DIR",
+                        help="continue an interrupted run: keep finished steps, redo the rest")
     args = parser.parse_args()
 
-    exp = load_yaml(args.experiment)
-    model_cfg_path = _abs(exp["model_config"])
+    if args.resume:
+        # use the configs copied into the run folder, not the current ones
+        run_dir = _abs(args.resume)
+        meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+        exp = meta["experiment"]
+
+        def copied(p):
+            return run_dir / "configs" / Path(p).name
+        steps = meta.get("steps", [])
+        plan_log = meta.get("plan", [])
+        if not steps or steps[0]["step"] != "R0_baseline":
+            raise SystemExit("baseline not finished in that run; start a new run instead")
+        meta.setdefault("resumed", []).append(datetime.now().isoformat(timespec="seconds"))
+    else:
+        exp = load_yaml(args.experiment)
+
+        def copied(p):
+            return _abs(p)
+        steps = []
+        plan_log = []
+
+    model_cfg_path = copied(exp["model_config"])
     model_cfg = load_yaml(model_cfg_path)
-    probes_cfg = load_yaml(exp["probes_config"])
-    planner_cfg = load_yaml(exp["planner_config"])
+    probes_cfg = load_yaml(copied(exp["probes_config"]))
+    planner_cfg = load_yaml(copied(exp["planner_config"]))
 
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    run_dir = _abs(exp.get("results_dir", "results")) / f"{stamp}_{exp['name']}"
-    (run_dir / "configs").mkdir(parents=True)
-    for p in [args.experiment, exp["model_config"], exp["probes_config"], exp["planner_config"]]:
-        shutil.copy(_abs(p), run_dir / "configs" / Path(p).name)
+    if not args.resume:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        run_dir = _abs(exp.get("results_dir", "results")) / f"{stamp}_{exp['name']}"
+        (run_dir / "configs").mkdir(parents=True)
+        for p in [args.experiment, exp["model_config"], exp["probes_config"], exp["planner_config"]]:
+            shutil.copy(_abs(p), run_dir / "configs" / Path(p).name)
 
-    meta = {
-        "experiment": exp,
-        "started": datetime.now().isoformat(timespec="seconds"),
-        "environment": environment_info(model_cfg),
-        "config_hashes": {
-            "model": config_hash(model_cfg),
-            "probes": config_hash(probes_cfg),
-            "planner": config_hash(planner_cfg),
-        },
-    }
+        meta = {
+            "experiment": exp,
+            "started": datetime.now().isoformat(timespec="seconds"),
+            "environment": environment_info(model_cfg),
+            "config_hashes": {
+                "model": config_hash(model_cfg),
+                "probes": config_hash(probes_cfg),
+                "planner": config_hash(planner_cfg),
+            },
+        }
     print(f"run dir: {run_dir}")
 
     ctx = {"run_dir": run_dir, "model_cfg": model_cfg, "probes_cfg": probes_cfg,
            "model_config_path": model_cfg_path}
-    steps = []
-    plan_log = []
+    done = {s["step"] for s in steps}
+
+    def fresh_step_dir(name):
+        # a step interrupted mid-scan leaves a partial folder behind
+        if (run_dir / name).exists():
+            shutil.rmtree(run_dir / name)
 
     def save():
         meta["steps"] = steps
@@ -244,13 +271,17 @@ def main():
 
     try:
         # PROBE
-        baseline = run_step("R0_baseline", _abs(exp["baseline_mitigations"]), ctx)
-        steps.append(baseline)
-        save()
+        if "R0_baseline" in done:
+            baseline = steps[0]
+        else:
+            baseline = run_step("R0_baseline", _abs(exp["baseline_mitigations"]), ctx)
+            steps.append(baseline)
+            save()
 
         # self_heal: false skips PATCH/VERIFY, e.g. for evaluating fixed configs
-        # on a held-out probe set without re-planning on it
-        if exp.get("self_heal", True):
+        # on a held-out probe set without re-planning on it. On resume the
+        # verify phase is only redone if none of it finished.
+        if exp.get("self_heal", True) and not any(s.startswith("V") for s in done):
             # PATCH
             plan_dir = run_dir / "plan"
             cfg, record = patch_planner.plan(baseline, planner_cfg)
@@ -280,6 +311,9 @@ def main():
         # ABLATIONS
         if not args.skip_ablations:
             for name, path in (exp.get("ablations") or {}).items():
+                if name in done:
+                    continue
+                fresh_step_dir(name)
                 steps.append(run_step(name, _abs(path), ctx))
                 save()
     finally:
