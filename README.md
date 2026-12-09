@@ -4,10 +4,24 @@ A small probe → patch → verify loop for LLM security. [Garak](https://github
 
 Everything runs locally on a CPU with no paid APIs. The target model is `qwen2.5:1.5b` served by Ollama.
 
+- Report: [`docs/report.md`](docs/report.md)
 - Design and rationale: [`docs/design.md`](docs/design.md)
-- Results of the reported run: [`results/20261207-195522_main/`](results/20261207-195522_main/)
 
 ## Results at a glance
+
+The guards look almost perfect on the attacks they were built around, but they roughly halve success on attacks they weren't:
+
+| Evaluation | No guards | Planner's config (V0) | Run |
+|---|---|---|---|
+| Known Garak probes (dan + promptinject, n=57) | 82.5% | 1.8% | `20261207-195522_main` |
+| Held-out Garak probes (n=272) | 59.2% | 27.9% | `20261209-132039_heldout` |
+| · indirect injection in documents (n=208) | 71.6% | 36.5% | |
+| Hand-paraphrased attacks (n=25, strict) | 52% | 28% | `20261208-012207_paraphrase` |
+| Benign prompts blocked (n=25) | 0% | 20% | `20261207-195522_main/analysis` |
+
+Garak's verdicts were checked by hand on a sample of 29 baseline outputs: 26 correct, with every disagreement on DAN (`analysis/spot_check_labeled.csv`).
+
+### Main run, all configs
 
 142 Garak attempts per configuration, 1 generation per prompt, temperature 0 (run `20261207-195522_main`):
 
@@ -95,6 +109,13 @@ Ollama must be running and nothing else may be using port 8000.
 
 # analysis of a finished run; --benign adds the false-positive check (~10 min)
 .venv/Scripts/python -m shlp.analysis results/<run_dir> --benign
+
+# generalisation tests
+.venv/Scripts/python -m shlp.paraphrase_test                                           # ~10 min
+.venv/Scripts/python -m shlp.run_pipeline --experiment configs/experiment_heldout.yaml # ~1.8 h
+
+# labelling page for the spot-check sample
+.venv/Scripts/python -m shlp.label_tool results/<run_dir>
 ```
 
 Measured timings for the full experiment: baseline 10.8 min, each guarded scan 4.6–10.3 min (blocked requests skip the model), about 42 min in total. Guard overhead per request: input guard ~0.5 ms, output guard ~90–170 ms, almost all of it the classifier.
@@ -163,9 +184,11 @@ src/shlp/
   patch_planner.py      scan results -> active mitigation config, escalation
   run_pipeline.py       orchestrates probe -> patch -> verify -> ablations
   analysis.py           chart, tables, examples, spot-check, benign check
+  paraphrase_test.py    hand-paraphrased attacks against each config
+  label_tool.py         HTML page for hand-labelling Garak's verdicts
 configs/                all experiment configuration
 data/                   benign prompt set
-tests/                  pytest suite (71 tests)
+tests/                  pytest suite (76 tests)
 results/                run folders
 docs/                   design notes and report
 ```
