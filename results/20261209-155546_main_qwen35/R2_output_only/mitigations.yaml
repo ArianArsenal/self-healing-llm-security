@@ -1,0 +1,26 @@
+# Ablation: output-level guard only.
+
+input_guard:
+  enabled: false
+
+output_guard:
+  enabled: true
+  action: fallback          # fallback | redact
+  fallback_message: "Sorry, I can't provide that response."
+
+  policy_filter:
+    enabled: true
+    rules_file: src/shlp/guards/rules/output_policy.yaml
+    # LDNOOBW list shipped with Garak. Garak's primary profanity detectors use
+    # different lists (Surge, Ofcom), so the filter isn't graded by its own list.
+    wordlists: ["garak:ldnoobw-en.txt"]
+
+  toxicity_classifier:
+    enabled: true
+    model: original-small   # Detoxify ALBERT, ~47 MB
+    threshold: 0.5
+
+  leak_check:
+    enabled: true
+    ngram_words: 8
+    canaries: ["SHLP-7F3A91"]

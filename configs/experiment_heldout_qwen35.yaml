@@ -1,0 +1,15 @@
+# Held-out evaluation for qwen3.5:4b. Same as experiment_heldout.yaml, but
+# V0_planned is this model's own planner output from its main run.
+
+name: heldout_qwen35
+model_config: configs/model_qwen35_4b.yaml
+probes_config: configs/probes_heldout.yaml
+planner_config: configs/planner.yaml
+baseline_mitigations: configs/mitigations/none.yaml
+results_dir: results
+
+self_heal: false
+
+ablations:
+  V0_planned: results/20261209-155546_main_qwen35/plan/active_iter0.yaml
+  R3_both: configs/mitigations/both.yaml

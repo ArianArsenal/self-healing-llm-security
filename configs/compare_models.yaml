@@ -7,6 +7,6 @@ models:
     heldout: results/20261209-132039_heldout
     paraphrase: results/20261208-012207_paraphrase
   qwen3.5:4b:
-    main:
+    main: results/20261209-155546_main_qwen35
     heldout:
-    paraphrase:
+    paraphrase: results/20261209-201248_paraphrase
