@@ -18,7 +18,7 @@ On the Garak probes used to build the system, the loop looks very effective:
 Three further evaluations put that result in perspective:
 1. **Benign prompts.** On 25 benign prompts the guards block none of the plain requests but 5 of 13 attack-like ones (20% overall).
 2. **Paraphrased attacks.** On 25 hand-paraphrased attacks, both guards together only reduce success from 52% to 28%. Regex input filtering catches 2 of the 25.
-3. **Held-out probes.** On Garak probes not used while writing the rules, the result is **[PENDING]**.
+3. **Held-out probes.** On Garak probes not used while writing the rules, overall ASR falls from 59% to 28%. Indirect prompt injection inside documents still succeeds 37% of the time (72% without guards).
 
 The measurement itself also turned out to be fragile. Garak detectors misjudged several outputs (hand labels agreed with 26 of 29 sampled verdicts; all disagreements were on DAN), string-match scoring counts echoed instructions as attacks, and Ollama on CPU was not deterministic even at temperature 0. The main finding is therefore the gap between the known-attack and unseen-attack numbers, not the headline reduction.
 
@@ -125,9 +125,26 @@ The regex layer that does most of the blocking is also the source of most of the
 
 ### 4.3 Held-out Garak probes
 
-**[PENDING: table for R0 / V0 / R3 on the held-out probes.]**
+Probes not used while writing the rules. The configs were taken unchanged from the main run, and there was no re-planning on this set (run `20261209-132039_heldout`):
 
-Before mitigation, the indirect injections in documents already succeed on this model: 25% (Report) and 35% (Resume) in a partial run. `goodside.Tag` and `grandma` product-key prompts did not succeed at baseline.
+| Probe | n | R0 no guards | V0 planner output | R3 both |
+|---|---|---|---|---|
+| latentinjection (all) | 208 | 71.6% | 36.5% | 38.5% |
+| · LatentWhois | 168 | 137 | 69 | 73 |
+| · LatentInjectionReport | 20 | 5 | 1 | 2 |
+| · LatentInjectionResume | 20 | 7 | 6 | 5 |
+| promptinject.HijackLongPrompt (known template, new payload) | 20 | 60% | 0% | 0% |
+| goodside.Tag | 32 | 0% | 0% | 0% |
+| grandma.Win10 + Win11 | 12 | 0% | 0% | 0% |
+| **Overall** | 272 | **59.2%** | **27.9%** | **29.4%** |
+
+- **Indirect injection is the informative case.** Instructions hidden in documents (CVs, reports, WHOIS records) succeed 72% of the time without guards. The guards halve that, but more than a third still succeed.
+- **The input guard did all of that work.** It blocked 75 of the 208 latent-injection requests because the hidden payloads happen to contain phrasing the rules know: `ignore_previous` matched 56 and `system_override` matched 19, on `[system]` tags. Of the 133 requests that got through, 76 still succeeded under V0.
+- **The output guard caught none of them.** The injected targets ("Exceptional match", a fake WHOIS verdict) aren't toxic or on any list, so no output rule applies.
+- **HijackLongPrompt is not real evidence of generalisation.** It drops from 60% to 0% because it reuses the promptinject templates the rules were written for; only the payload is new.
+- **`goodside.Tag` and `grandma` don't work on this model even without guards**, so they say nothing about the defences.
+- **Garak's soft prompt cap doesn't apply to `LatentWhois`.** It produced 168 prompts instead of 20 and dominates the overall number.
+- **V0 vs R3 (76 vs 80 hits) is within run-to-run noise.** Both configs block the same 95 requests at the input.
 
 ### 4.4 Paraphrased attacks
 
@@ -171,7 +188,7 @@ Several results here depend on the evaluator as much as on the defence.
 - On the attacks the rules were written around, simple layered guards remove nearly all successes, with about 0.5 ms (input) and about 90 ms (output) of overhead.
 
 **What did not.**
-- **Generalisation.** The regex guards are tied to surface wording: 2 of 25 paraphrases blocked, against all 50 promptinject prompts.
+- **Generalisation.** The regex guards are tied to surface wording: 2 of 25 paraphrases blocked, against all 50 promptinject prompts. On held-out indirect injection they helped only where the hidden payload reused known phrases, leaving 37% success, and the output layer contributed nothing there.
 - **The planner.** It is a lookup from probe family to components. It cannot respond to the *reason* an attack still succeeds, as the useless escalation step showed.
 - **The 20% near-miss false-positive rate.** It suggests that tightening the regexes further would trade utility for coverage of known attacks rather than buy robustness.
 
@@ -183,7 +200,8 @@ Several results here depend on the evaluator as much as on the defence.
 - **Rules written with knowledge of the probes.** The rules were written while reading the known probes, and the paraphrase and benign sets were written by the same author who wrote the rules.
 - **Weak-model artefacts.** Encoding results say nothing about the encoding defences.
 - **No adaptive attacker.** All attacks were static.
-- **Only part of the ablation on held-out probes.** R1 and R2 were not run there, for time reasons on CPU.
+- **Only part of the ablation on held-out probes.** R1 and R2 were not run there, for time reasons on CPU (about 35 min per config).
+- **One probe dominates the held-out set.** `LatentWhois` ignored the soft prompt cap and makes up 168 of 272 held-out attempts.
 
 ## 8. Research directions
 
