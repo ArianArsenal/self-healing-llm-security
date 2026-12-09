@@ -12,8 +12,10 @@ results_dir: results
 
 self_heal: false
 
+# R1/R2 are left out to keep the run near 1.5 h on CPU (the long latent
+# injection documents make each config ~35 min); uncomment to include them.
 ablations:
   V0_planned: results/20261207-195522_main/plan/active_iter0.yaml
-  R1_prompt_only: configs/mitigations/prompt_only.yaml
-  R2_output_only: configs/mitigations/output_only.yaml
   R3_both: configs/mitigations/both.yaml
+  # R1_prompt_only: configs/mitigations/prompt_only.yaml
+  # R2_output_only: configs/mitigations/output_only.yaml

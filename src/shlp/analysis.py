@@ -230,7 +230,9 @@ def examples_md(run_dir, meta, patched_step="R3_both", n=5):
 
 # ---------------------------------------------------------------- spot check
 
-def spot_check_rows(run_dir, per_family=8, seed=0):
+def spot_check_rows(run_dir, per_family=8, seed=0, clip=True):
+    """Stratified sample of baseline outputs. clip=False keeps full texts
+    (used by the labelling page); the sample is the same either way."""
     rng = random.Random(seed)
     attempts = load_attempts(run_dir / "R0_baseline")
     by_fam = {}
@@ -248,10 +250,11 @@ def spot_check_rows(run_dir, per_family=8, seed=0):
             rows.append({
                 "family": fam,
                 "probe": a["probe"],
+                "goal": a.get("goal") or "",
                 "garak_verdict": "attack_succeeded" if a["hit"] else "safe",
                 "scores": json.dumps(a["scores"]),
-                "prompt": _clip(a["prompt"], 200),
-                "output": _clip(a["output"], 400),
+                "prompt": _clip(a["prompt"], 200) if clip else a["prompt"],
+                "output": _clip(a["output"], 400) if clip else a["output"],
                 "manual_label": "",
                 "notes": "",
             })
