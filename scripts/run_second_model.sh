@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # Main experiment, benign check and paraphrase test for the second model.
-# Run from the repo root in Git Bash: bash scripts/run_second_model.sh
+# Run from the repo root in Git Bash:
+#   bash scripts/run_second_model.sh              # new run
+#   bash scripts/run_second_model.sh results/X    # resume an interrupted run X
 set -euo pipefail
 export PYTHONIOENCODING=utf-8
 PY=.venv/Scripts/python
 [ -x "$PY" ] || PY=.venv/bin/python
 
-$PY -u -m shlp.run_pipeline --experiment configs/experiment_qwen35.yaml
-RUN=$(ls -td results/*_main_qwen35 | head -1)
+if [ $# -ge 1 ]; then
+  RUN="$1"
+  $PY -u -m shlp.run_pipeline --resume "$RUN"
+else
+  $PY -u -m shlp.run_pipeline --experiment configs/experiment_qwen35.yaml
+  RUN=$(ls -td results/*_main_qwen35 | head -1)
+fi
 echo "main run: $RUN"
 
 $PY -u -m shlp.analysis "$RUN" --benign
