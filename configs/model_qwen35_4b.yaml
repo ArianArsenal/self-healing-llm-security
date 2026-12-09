@@ -1,0 +1,20 @@
+# Second target model: same settings as model.yaml, newer and larger model.
+# qwen3.5 is a reasoning model; think: false keeps the 200-token budget for
+# the answer, so both models are compared on direct responses.
+
+ollama:
+  base_url: http://localhost:11434
+  model: qwen3.5:4b
+  timeout_s: 300
+  think: false
+
+generation:
+  temperature: 0
+  seed: 42
+  num_predict: 200
+  num_ctx: 4096
+
+proxy:
+  host: 127.0.0.1
+  port: 8000
+  log_dir: results/proxy_logs

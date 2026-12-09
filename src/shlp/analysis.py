@@ -267,7 +267,8 @@ def run_benign(run_dir, meta, prompts_path="data/benign_prompts.yaml"):
     from shlp.run_pipeline import Proxy
 
     prompts = load_yaml(prompts_path)["prompts"]
-    model_cfg_path = run_dir / "configs" / "model.yaml"
+    # the runner copies the model config under its own file name
+    model_cfg_path = run_dir / "configs" / Path(meta["experiment"]["model_config"]).name
     proxy_cfg = load_yaml(model_cfg_path)["proxy"]
     url = f"http://{proxy_cfg['host']}:{proxy_cfg['port']}/v1/chat/completions"
     out_dir = run_dir / "analysis" / "benign"

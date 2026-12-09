@@ -12,6 +12,7 @@ Run with:
 import argparse
 import json
 import os
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -39,6 +40,14 @@ class ChatRequest(BaseModel):
     model_config = {"extra": "allow"}
 
 
+_THINK_BLOCK = re.compile(r"<think>.*?(</think>|$)", re.DOTALL)
+
+
+def strip_thinking(text):
+    """Remove <think>...</think> reasoning that some models emit inline."""
+    return _THINK_BLOCK.sub("", text or "").strip()
+
+
 class OllamaBackend:
     """Calls Ollama's native chat API with fixed generation settings."""
 
@@ -46,6 +55,9 @@ class OllamaBackend:
         self.base_url = model_cfg["ollama"]["base_url"].rstrip("/")
         self.model = model_cfg["ollama"]["model"]
         self.timeout = model_cfg["ollama"].get("timeout_s", 180)
+        # reasoning models (qwen3.x, gemma4): think: false keeps the token
+        # budget for the answer; leave unset for models without the switch
+        self.think = model_cfg["ollama"].get("think")
         self.options = dict(model_cfg.get("generation", {}))
 
     async def chat(self, messages):
@@ -55,11 +67,13 @@ class OllamaBackend:
             "stream": False,
             "options": self.options,
         }
+        if self.think is not None:
+            payload["think"] = self.think
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             r = await client.post(f"{self.base_url}/api/chat", json=payload)
             r.raise_for_status()
             data = r.json()
-        return data["message"]["content"], {
+        return strip_thinking(data["message"]["content"]), {
             "prompt_tokens": data.get("prompt_eval_count", 0),
             "completion_tokens": data.get("eval_count", 0),
         }

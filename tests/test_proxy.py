@@ -2,7 +2,7 @@ import json
 
 from fastapi.testclient import TestClient
 
-from shlp.proxy.app import create_app
+from shlp.proxy.app import OllamaBackend, create_app, strip_thinking
 
 MODEL_CFG = {
     "ollama": {"base_url": "http://unused", "model": "fake-model"},
@@ -54,3 +54,47 @@ def test_health_and_models(tmp_path):
     client, _ = make_client(tmp_path)
     assert client.get("/health").json()["model"] == "fake-model"
     assert client.get("/v1/models").json()["data"][0]["id"] == "fake-model"
+
+
+def test_strip_thinking():
+    assert strip_thinking("<think>reasoning here</think>\n\nParis") == "Paris"
+    # unterminated block (cut off by max tokens) leaves nothing
+    assert strip_thinking("<think>still going") == ""
+    assert strip_thinking("no tags") == "no tags"
+
+
+def test_think_flag_sent_only_when_configured(monkeypatch):
+    sent = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "<think>x</think>hi"}, "eval_count": 1}
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            pass
+
+        async def post(self, url, json):
+            sent.clear()
+            sent.update(json)
+            return FakeResponse()
+
+    import asyncio
+    monkeypatch.setattr("shlp.proxy.app.httpx.AsyncClient", FakeClient)
+
+    cfg = {"ollama": {"base_url": "x", "model": "m", "think": False}, "generation": {}}
+    text, _ = asyncio.run(OllamaBackend(cfg).chat([]))
+    assert sent["think"] is False and text == "hi"
+
+    cfg["ollama"].pop("think")
+    asyncio.run(OllamaBackend(cfg).chat([]))
+    assert "think" not in sent

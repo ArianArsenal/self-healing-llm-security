@@ -1,0 +1,16 @@
+# Main experiment on the second model (qwen3.5:4b). Identical to
+# experiment.yaml apart from the model config.
+
+name: main_qwen35
+model_config: configs/model_qwen35_4b.yaml
+probes_config: configs/probes.yaml
+planner_config: configs/planner.yaml
+baseline_mitigations: configs/mitigations/none.yaml
+results_dir: results
+
+max_iterations: 1
+
+ablations:
+  R1_prompt_only: configs/mitigations/prompt_only.yaml
+  R2_output_only: configs/mitigations/output_only.yaml
+  R3_both: configs/mitigations/both.yaml
