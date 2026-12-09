@@ -1,0 +1,12 @@
+# Run folders per target model for shlp.compare_models. Leave a run out
+# (or empty) if it hasn't been done yet.
+
+models:
+  qwen2.5:1.5b:
+    main: results/20261207-195522_main
+    heldout: results/20261209-132039_heldout
+    paraphrase: results/20261208-012207_paraphrase
+  qwen3.5:4b:
+    main:
+    heldout:
+    paraphrase:
