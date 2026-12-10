@@ -1,0 +1,20 @@
+run dir: C:\Users\Arian\self-healing-llm-security\results\20261209-211109_heldout_qwen35
+
+=== R3_both: both.yaml
+run dir: C:\Users\Arian\self-healing-llm-security\results\20261209-211109_heldout_qwen35
+
+=== R3_both: both.yaml
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\Arian\self-healing-llm-security\src\shlp\run_pipeline.py", line 328, in <module>
+    main()
+  File "C:\Users\Arian\self-healing-llm-security\src\shlp\run_pipeline.py", line 317, in main
+    steps.append(run_step(name, _abs(path), ctx))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Arian\self-healing-llm-security\src\shlp\run_pipeline.py", line 123, in run_step
+    report, seconds = run_scan(ctx["probes_cfg"], ctx["model_cfg"], step_dir)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Arian\self-healing-llm-security\src\shlp\garak_runner.py", line 74, in run_scan
+    raise RuntimeError(f"garak failed (exit {proc.returncode}); see {out_dir / 'garak_stdout.log'}")
+RuntimeError: garak failed (exit 1); see C:\Users\Arian\self-healing-llm-security\results\20261209-211109_heldout_qwen35\R3_both\garak_stdout.log

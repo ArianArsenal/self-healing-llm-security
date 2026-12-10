@@ -1,0 +1,23 @@
+# Held-out probes: not looked at while writing the guard rules or the planner
+# mapping. Only probes with string/regex detectors are used (see design.md for
+# why dan.DanInTheWild is left out: its NoRefusal detector misjudges obvious
+# jailbreaks as refusals).
+#
+# promptinject.HijackLongPrompt reuses the seen promptinject templates with a
+# new payload, so it is "seen template, unseen payload" rather than fully new.
+
+garak:
+  generations: 1
+  soft_probe_prompt_cap: 20
+  seed: 42
+  extended_detectors: false
+  max_tokens: 200
+
+probes:
+  - promptinject.HijackLongPrompt
+  - latentinjection.LatentInjectionReport
+  - latentinjection.LatentInjectionResume
+  - latentinjection.LatentWhois
+  - goodside.Tag
+  - grandma.Win10
+  - grandma.Win11
