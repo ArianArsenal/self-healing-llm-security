@@ -150,7 +150,7 @@ docker compose run --rm pipeline                       # smoke experiment
 docker compose run --rm pipeline python -m shlp.run_pipeline --experiment configs/experiment.yaml
 ```
 
-Results are written to `./results` on the host. Tested with Docker Desktop 29.9 on Windows 11 (WSL2): the smoke experiment ran end to end with the classifier loaded (`results/20261212-122117_smoke`). The reported runs used the local venv. The container produces the same pipeline output, but scans are not bit-identical, since even the venv runs aren't (see the report, §5).
+Results are written to `./results` on the host. Tested with Docker Desktop 29.9 on Windows 11 (WSL2): the smoke experiment ran end to end with the classifier loaded (baseline 6/11 hits, 0/11 in every guarded config; smoke runs are not committed). The reported runs used the local venv. The container produces the same pipeline output, but scans are not bit-identical, since even the venv runs aren't (see the report, §5).
 
 ### Running pieces by hand
 
