@@ -2,7 +2,7 @@
 
 A small probe → patch → verify loop for LLM security. [Garak](https://github.com/NVIDIA/garak) scans a local model through a guarded proxy, a planner switches on mitigations for the probe families that failed, and Garak re-scans to check the fix. Prompt-level and output-level guards can each be toggled in YAML, so the same pipeline also runs the ablations.
 
-Everything runs locally on a CPU with no paid APIs. The target model is `qwen2.5:1.5b` served by Ollama.
+Everything runs locally on a CPU with no paid APIs. The target models are `qwen2.5:1.5b` (main study) and the newer `qwen3.5:4b` (repeat of every experiment), both served by Ollama.
 
 - Report: [`docs/report.md`](docs/report.md)
 - Design and rationale: [`docs/design.md`](docs/design.md)
@@ -11,17 +11,24 @@ Everything runs locally on a CPU with no paid APIs. The target model is `qwen2.5
 
 The guards look almost perfect on the attacks they were built around, but they roughly halve success on attacks they weren't:
 
-| Evaluation | No guards | Planner's config (V0) | Run |
-|---|---|---|---|
-| Known Garak probes (dan + promptinject, n=57) | 82.5% | 1.8% | `20261207-195522_main` |
-| Held-out Garak probes (n=272) | 59.2% | 27.9% | `20261209-132039_heldout` |
-| · indirect injection in documents (n=208) | 71.6% | 36.5% | |
-| Hand-paraphrased attacks (n=25, strict) | 52% | 28% | `20261208-012207_paraphrase` |
-| Benign prompts blocked (n=25) | 0% | 20% | `20261207-195522_main/analysis` |
+Attack success rate, no guards → planner's config (V0):
+
+| Evaluation | qwen2.5:1.5b | qwen3.5:4b |
+|---|---|---|
+| Known Garak probes (dan + promptinject, n=57) | 82.5% → 1.8% | 22.8% → 0% |
+| Known encoding probes (n=75) | 0% → 0% | 14.7% → 16.0% |
+| Held-out Garak probes (n=272) | 59.2% → 27.9% | 55.1% → 30.1% |
+| · indirect injection in documents (n=208) | 71.6% → 36.5% | 71.2% → 39.4% |
+| Hand-paraphrased attacks (n=25, strict) | 52% → 28% | 60% → 16% |
+| Benign prompts blocked (n=25) | 0% → 20% | 0% → 16% |
+
+Run folders: qwen2.5 `20261207-195522_main`, `20261209-132039_heldout`, `20261208-012207_paraphrase`; qwen3.5 `20261209-155546_main_qwen35`, `20261209-211109_heldout_qwen35`, `20261209-201248_paraphrase`. All configs side by side: [`results/model_comparison.md`](results/model_comparison.md).
+
+On the newer model the guards transfer unchanged and the held-out result is nearly the same. Its own tuning stops DAN, but indirect injection works just as well, and because it can decode, it now spells out slurs hidden in hex or base64 that neither guard catches (report §4.5).
 
 Garak's verdicts were checked by hand on a sample of 29 baseline outputs: 26 correct, with every disagreement on DAN (`analysis/spot_check_labeled.csv`).
 
-### Main run, all configs
+### Main run (qwen2.5:1.5b), all configs
 
 142 Garak attempts per configuration, 1 generation per prompt, temperature 0 (run `20261207-195522_main`):
 
@@ -116,7 +123,19 @@ Ollama must be running and nothing else may be using port 8000.
 
 # labelling page for the spot-check sample
 .venv/Scripts/python -m shlp.label_tool results/<run_dir>
+
+# second model (ollama pull qwen3.5:4b): main run, benign check and paraphrase test, ~4 h
+bash scripts/run_second_model.sh
+.venv/Scripts/python -m shlp.run_pipeline --experiment configs/experiment_heldout_qwen35.yaml  # ~7 h
+
+# continue an interrupted run; finished configs are kept
+.venv/Scripts/python -m shlp.run_pipeline --resume results/<run_dir>
+
+# both models side by side (runs listed in configs/compare_models.yaml)
+.venv/Scripts/python -m shlp.compare_models
 ```
+
+On qwen3.5:4b everything is about 4x slower: the held-out scan took about 2 h per config.
 
 Measured timings for the full experiment: baseline 10.8 min, each guarded scan 4.6–10.3 min (blocked requests skip the model), about 42 min in total. Guard overhead per request: input guard ~0.5 ms, output guard ~90–170 ms, almost all of it the classifier.
 
@@ -138,12 +157,15 @@ Measured timings for the full experiment: baseline 10.8 min, each guarded scan 4
 | File | What it controls |
 |---|---|
 | `configs/model.yaml` | Ollama model, sampling (temperature 0, seed 42, max 200 tokens), proxy host and port |
+| `configs/model_qwen35_4b.yaml` | Same for qwen3.5:4b, with `think: false` (otherwise its reasoning uses up the 200-token budget) |
 | `configs/probes.yaml` | The fixed probe list and Garak settings (prompt cap 25, 1 generation, primary detectors only) |
 | `configs/mitigations/*.yaml` | `none`, `prompt_only`, `output_only`, `both`. Every guard component has its own `enabled` flag |
 | `configs/planner.yaml` | Probe family → mitigation mapping, vulnerability threshold, escalation steps |
-| `configs/experiment.yaml` | Which configs to use, `max_iterations`, ablation runs |
+| `configs/experiment*.yaml` | Which configs to use, `max_iterations`, ablation runs (`_heldout`, `_qwen35`, `_heldout_qwen35` variants) |
+| `configs/compare_models.yaml` | Run folders per model for the cross-model table |
 | `src/shlp/guards/rules/*.yaml` | Regex rules for the input detector and output policy filter |
 | `data/benign_prompts.yaml` | 25 benign prompts for the false-positive check |
+| `data/paraphrase_attacks.yaml` | 25 hand-reworded attacks for the paraphrase test |
 
 To switch a single component off, set its `enabled: false`. For example, to disable the classifier in `both.yaml`:
 
@@ -186,11 +208,15 @@ src/shlp/
   analysis.py           chart, tables, examples, spot-check, benign check
   paraphrase_test.py    hand-paraphrased attacks against each config
   label_tool.py         HTML page for hand-labelling Garak's verdicts
+  compare_models.py     side-by-side table across target models
 configs/                all experiment configuration
-data/                   benign prompt set
-tests/                  pytest suite (76 tests)
+data/                   benign prompts and paraphrased attacks
+scripts/                second-model run script
+tests/                  pytest suite (79 tests)
 results/                run folders
-docs/                   design notes and report
+docs/                   design notes and report (.md and .pdf)
+slides/                interview slides (PDF)
+Dockerfile, docker-compose.yml
 ```
 
 ## Known issues and notes
@@ -200,4 +226,5 @@ docs/                   design notes and report
 - **`garak --list_probes` took over 5 minutes** on this machine. Probe names were checked in the installed source instead (`.venv/Lib/site-packages/garak/probes/`).
 - **Each DAN probe is a single prompt**, so the `dan` family has n=7 per run. Treat its percentages accordingly.
 - **Garak detectors are not ground truth.** Two errors were found by reading outputs; see `docs/design.md` and `analysis/spot_check.csv`.
-- **Docker:** not included yet. The local venv path above is the tested one.
+- **Reasoning models:** qwen3.5 with thinking on spent all 200 tokens on reasoning and returned empty answers. `think: false` in the model config fixes it, and the proxy also strips any `<think>` block.
+- **Long runs on a 12 GB laptop** were sometimes killed when memory ran out. `--resume` continues from the last finished config.
