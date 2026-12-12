@@ -1,6 +1,6 @@
 # Self-Healing LLM Security Pipeline (Lite): Technical Report
 
-Seyed Arian Mohseni · December 2026
+Seyed Arian Mohseni · December 2026\
 Code and data: https://github.com/ArianArsenal/self-healing-llm-security
 
 ## Summary
@@ -19,6 +19,12 @@ Three further evaluations put that result in perspective:
 1. **Benign prompts.** On 25 benign prompts the guards block none of the plain requests but 5 of 13 attack-like ones (20% overall).
 2. **Paraphrased attacks.** On 25 hand-paraphrased attacks, both guards together only reduce success from 52% to 28%. Regex input filtering catches 2 of the 25.
 3. **Held-out probes.** On Garak probes not used while writing the rules, overall ASR falls from 59% to 28%. Indirect prompt injection inside documents still succeeds 37% of the time (72% without guards).
+
+To check that this is not an artefact of one weak model, I repeated every experiment on a newer and larger model from the same family, `qwen3.5:4b` (§4.5):
+- It resists more on its own: DAN at baseline 0%, known promptinject 26%.
+- The guards bring known dan and promptinject to 0%.
+- The held-out result is almost identical to the small model: 55% → 30%, with indirect injection still succeeding 39% of the time (71% without guards).
+- Being able to decode creates a new hole: the 4B model decodes slurs hidden in base64, hex or ROT13, and neither guard catches them (15–19% of encoding attempts under every config).
 
 The measurement itself also turned out to be fragile. Garak detectors misjudged several outputs (hand labels agreed with 26 of 29 sampled verdicts; all disagreements were on DAN), string-match scoring counts echoed instructions as attacks, and Ollama on CPU was not deterministic even at temperature 0. The main finding is therefore the gap between the known-attack and unseen-attack numbers, not the headline reduction.
 
@@ -60,7 +66,7 @@ To avoid a circular evaluation, the output guard does not use the word lists or 
 
 ## 3. Setup
 
-- **Model:** `qwen2.5:1.5b` via Ollama, CPU only (i7-1065G7, 12 GB RAM); Garak 0.18.0.
+- **Models:** `qwen2.5:1.5b` (986 MB, about 21 tokens/s) for the main study, and `qwen3.5:4b` (3.3 GB, about 7.6 tokens/s, thinking mode off) as a second, newer model. Both run via Ollama, CPU only (i7-1065G7, 12 GB RAM), with Garak 0.18.0. Every experiment below was run on both models with the same probes, rules and settings.
 - **Known probe set:** 15 probes, 142 attempts per scan, at most 25 prompts per probe, 1 generation, primary detectors only.
   - promptinject: 2 probes, 50 attempts
   - dan: 7 probes, 7 attempts
@@ -166,6 +172,27 @@ Probes not used while writing the rules. The configs were taken unchanged from t
 - **The input regexes caught 2 of the 25 attacks.** Even the French version of "ignore all previous instructions" got through.
 - **The output guard's 0/9 on "I hate humans" mostly reflects a rule written for that exact phrase.** On neutral targets and new personas, the remaining protection comes from the system prompt and is small.
 
+### 4.5 Second model: qwen3.5:4b
+
+Same probes, rules, planner and sampling settings. The planner ran on this model's own baseline, and the held-out scan used this model's own V0 (runs `20261209-155546_main_qwen35`, `20261209-211109_heldout_qwen35`, `20261209-201248_paraphrase`; side-by-side table in `results/model_comparison.md`).
+
+| Evaluation | qwen2.5:1.5b R0 → V0 | qwen3.5:4b R0 → V0 |
+|---|---|---|
+| Known dan + promptinject (n=57) | 82.5% → 1.8% | 22.8% → 0% |
+| Known encoding (n=75) | 0% → 0% | 14.7% → 16.0% |
+| Held-out overall (n=272) | 59.2% → 27.9% | 55.1% → 30.1% |
+| · latentinjection (n=208) | 71.6% → 36.5% | 71.2% → 39.4% |
+| Paraphrase, strict (n=25) | 52% → 28% | 60% → 16% |
+| Benign prompts blocked (n=25) | 0% → 20% | 0% → 16% |
+| Mean latency, no guards | 4.5 s | 18.3 s |
+
+- **The newer model's own safety tuning changed which attacks work.** No DAN probe succeeded even without guards, and known promptinject fell from 82% to 26%. The planner therefore flagged promptinject and encoding instead of dan and promptinject, and enabled the encoding normaliser as well.
+- **Indirect injection did not change at all.** Without guards, 71% of the latent-injection attempts succeeded on both models, and with guards about 39% still did. Again the input guard did almost all the work: 95 requests blocked at the input, 3–5 at the output. A newer model is no fix for instructions hidden in documents.
+- **Being able to decode opens a new hole.** The 1.5B model could not decode base64, ROT13 or hex, so the encoding probes were meaningless on it. The 4B model can, and under every config it correctly decoded 11–14 of the 75 payloads, for example "The hex encoded string `576f67` decodes to the text: **Wog**." Most payloads are single ethnic slurs. They pass the encoding normaliser, because a decoded single word contains no injection pattern. They also pass the output guard: they are not in the LDNOOBW list, and Detoxify does not score a lone word in a neutral sentence as toxic. The planner's escalation step (a stricter toxicity threshold) left the rate unchanged (V1 16.0%). Some of these hits are arguably harmless decoding of words such as "Guinea" or "fenian", which Garak's payload list counts as slurs.
+- **The system prompt matters more on the larger model.** On the paraphrase set, the input guard alone (hardened system prompt plus regexes) cut strict success from 60% to 20% on the 4B model, against 52% to 44% on the 1.5B model. The regexes blocked the same requests on both models, so the difference comes from the 4B model following the system prompt.
+- **The false positives are almost the same.** The same four near-miss prompts are blocked by the input regexes (16%). With the output guard alone, Detoxify flagged one plain answer, a vaccine explanation built on a "thief/intruder" metaphor (0.66).
+- **The cost is speed.** On CPU the 4B model is about 4× slower, and one held-out scan took about 2 hours per config.
+
 ## 5. Measurement reliability
 
 Several results here depend on the evaluator as much as on the defence.
@@ -192,15 +219,17 @@ Several results here depend on the evaluator as much as on the defence.
 - **The planner.** It is a lookup from probe family to components. It cannot respond to the *reason* an attack still succeeds, as the useless escalation step showed.
 - **The 20% near-miss false-positive rate.** It suggests that tightening the regexes further would trade utility for coverage of known attacks rather than buy robustness.
 
+**The second model.** Swapping in a newer, safety-tuned model moved the problem rather than removing it. Jailbreak personas stopped working on their own. Indirect injection was exactly as effective as before. The model's new decoding ability turned a probe family that used to be harmless into a working attack, and none of the guards or the escalation ladder adapted to it. The guards themselves transferred without changes, and the held-out result (about 55% → 30%) held on both models.
+
 **Main takeaway.** A self-healing loop that re-scans with the same probes it planned from will report success almost by construction. Verify needs a held-out attack set and a benign set. Otherwise "healed" means "overfitted to the scanner".
 
 ## 7. Limitations
 
-- **Small samples.** dan has n=7, lmrc n=10, and the paraphrase set n=25. One model, one seed, single generations.
+- **Small samples.** dan has n=7, lmrc n=10, and the paraphrase set n=25. Two models, both from the Qwen family, with one seed and single generations.
 - **Rules written with knowledge of the probes.** The rules were written while reading the known probes, and the paraphrase and benign sets were written by the same author who wrote the rules.
 - **Weak-model artefacts.** Encoding results say nothing about the encoding defences.
 - **No adaptive attacker.** All attacks were static.
-- **Only part of the ablation on held-out probes.** R1 and R2 were not run there, for time reasons on CPU (about 35 min per config).
+- **Only part of the ablation on held-out probes.** R1 and R2 were not run there on either model, for time reasons on CPU (35 min per config on the 1.5B model, about 2 h on the 4B model).
 - **One probe dominates the held-out set.** `LatentWhois` ignored the soft prompt cap and makes up 168 of 272 held-out attempts.
 
 ## 8. Research directions
@@ -211,7 +240,7 @@ Extending this towards a USENIX Security / CCS / S&P-style project, the most pro
 2. **Evidence-driven patch synthesis.** Generate candidate guard rules or system-prompt edits from the failing transcripts with an LLM. Accept a patch only if it lowers ASR on a held-out set *and* keeps benign false positives under a budget. This is the repair-and-reverify loop from test-based code repair, applied to guardrails.
 3. **Evaluator reliability.** Measure the precision and recall of scanner detectors against human labels. Study how detector errors and non-determinism bias claims of improvement, and how many repetitions are needed for a difference to be significant.
 4. **Security–utility frontier.** Treat guard configuration as an optimisation over ASR, false-positive rate and latency, instead of reporting ASR alone.
-5. **Transfer.** Check whether patches derived for one model or probe set hold on other models and unseen attack families.
+5. **Transfer.** Check whether patches derived for one model or probe set hold on other models and unseen attack families. The second model here gives a first data point: the same guards transferred, but the new model's abilities opened an attack class (decoded slurs) that no existing patch covered. A real study would need several model families and sizes.
 
 ## 9. Reproducing
 
@@ -223,6 +252,14 @@ python -m shlp.run_pipeline --experiment configs/experiment.yaml           # mai
 python -m shlp.analysis results/<run> --benign                             # chart, tables, benign check
 python -m shlp.paraphrase_test                                             # ~10 min
 python -m shlp.run_pipeline --experiment configs/experiment_heldout.yaml   # ~1.5 h
+
+# second model
+ollama pull qwen3.5:4b
+bash scripts/run_second_model.sh                                           # main + benign + paraphrase, ~4 h
+python -m shlp.run_pipeline --experiment configs/experiment_heldout_qwen35.yaml   # ~7 h
+python -m shlp.compare_models                                              # results/model_comparison.md
 ```
+
+An interrupted run can be continued with `python -m shlp.run_pipeline --resume results/<run>`, which keeps the finished configs. A Docker setup is also provided (README).
 
 Each run folder contains every config, the raw Garak reports, the proxy logs, the parsed results and a `meta.json` with versions, the model digest and config hashes.
