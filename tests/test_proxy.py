@@ -98,3 +98,11 @@ def test_think_flag_sent_only_when_configured(monkeypatch):
     cfg["ollama"].pop("think")
     asyncio.run(OllamaBackend(cfg).chat([]))
     assert "think" not in sent
+
+
+def test_ollama_url_env_override(monkeypatch):
+    cfg = {"ollama": {"base_url": "http://localhost:11434/", "model": "m"}}
+    monkeypatch.delenv("SHLP_OLLAMA_URL", raising=False)
+    assert OllamaBackend(cfg).base_url == "http://localhost:11434"
+    monkeypatch.setenv("SHLP_OLLAMA_URL", "http://host.docker.internal:11434")
+    assert OllamaBackend(cfg).base_url == "http://host.docker.internal:11434"

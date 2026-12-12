@@ -22,7 +22,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from shlp.config import PROJECT_ROOT, config_hash, load_yaml
+from shlp.config import PROJECT_ROOT, config_hash, load_yaml, ollama_url
 from shlp.guards.input_guard import InputGuard
 from shlp.guards.output_guard import OutputGuard
 
@@ -52,7 +52,7 @@ class OllamaBackend:
     """Calls Ollama's native chat API with fixed generation settings."""
 
     def __init__(self, model_cfg):
-        self.base_url = model_cfg["ollama"]["base_url"].rstrip("/")
+        self.base_url = ollama_url(model_cfg)
         self.model = model_cfg["ollama"]["model"]
         self.timeout = model_cfg["ollama"].get("timeout_s", 180)
         # reasoning models (qwen3.x, gemma4): think: false keeps the token

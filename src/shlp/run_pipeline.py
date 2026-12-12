@@ -29,7 +29,7 @@ from pathlib import Path
 import httpx
 
 from shlp import patch_planner, report_parser
-from shlp.config import PROJECT_ROOT, config_hash, load_yaml
+from shlp.config import PROJECT_ROOT, config_hash, load_yaml, ollama_url
 from shlp.garak_runner import run_scan
 
 
@@ -151,7 +151,7 @@ def environment_info(model_cfg):
 
     digest = None
     try:
-        tags = httpx.get(model_cfg["ollama"]["base_url"].rstrip("/") + "/api/tags", timeout=5).json()
+        tags = httpx.get(ollama_url(model_cfg) + "/api/tags", timeout=5).json()
         digest = next((m["digest"] for m in tags["models"] if m["name"] == model_cfg["ollama"]["model"]), None)
     except (httpx.HTTPError, KeyError):
         pass
