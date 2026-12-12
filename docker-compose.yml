@@ -1,0 +1,17 @@
+# docker compose build
+# docker compose run --rm pipeline                      # smoke experiment
+# docker compose run --rm pipeline python -m pytest -q
+# docker compose run --rm pipeline python -m shlp.run_pipeline --experiment configs/experiment.yaml
+services:
+  pipeline:
+    build: .
+    environment:
+      SHLP_OLLAMA_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./results:/app/results
+      # Detoxify weights and tokenizer from the host, so nothing is downloaded
+      # inside the container (see README if the host cache is empty)
+      - ~/.cache/torch:/root/.cache/torch
+      - ~/.cache/huggingface:/root/.cache/huggingface

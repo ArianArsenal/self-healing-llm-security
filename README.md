@@ -139,6 +139,19 @@ On qwen3.5:4b everything is about 4x slower: the held-out scan took about 2 h pe
 
 Measured timings for the full experiment: baseline 10.8 min, each guarded scan 4.6–10.3 min (blocked requests skip the model), about 42 min in total. Guard overhead per request: input guard ~0.5 ms, output guard ~90–170 ms, almost all of it the classifier.
 
+### Docker
+
+The image holds the pipeline (Python, Garak, guards). Ollama stays on the host, and the container reaches it at `host.docker.internal:11434` through `SHLP_OLLAMA_URL`. Detoxify's weights and tokenizer are mounted from the host caches (`~/.cache/torch`, `~/.cache/huggingface`), so run the classifier once on the host first, or download the checkpoint as described in Setup.
+
+```bash
+docker compose build                                   # ~2.3 GB image, CPU-only torch
+docker compose run --rm pipeline python -m pytest -q   # 79 passed
+docker compose run --rm pipeline                       # smoke experiment
+docker compose run --rm pipeline python -m shlp.run_pipeline --experiment configs/experiment.yaml
+```
+
+Results are written to `./results` on the host. Tested with Docker Desktop 29.9 on Windows 11 (WSL2): the smoke experiment ran end to end with the classifier loaded (`results/20261212-122117_smoke`). The reported runs used the local venv. The container produces the same pipeline output, but scans are not bit-identical, since even the venv runs aren't (see the report, §5).
+
 ### Running pieces by hand
 
 ```bash
