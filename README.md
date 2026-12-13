@@ -4,10 +4,13 @@ A small probe → patch → verify loop for LLM security. [Garak](https://github
 
 Everything runs locally on a CPU with no paid APIs. The target models are `qwen2.5:1.5b` (main study) and the newer `qwen3.5:4b` (repeat of every experiment), both served by Ollama.
 
-- Report: [`docs/report.md`](docs/report.md)
+Built by Seyed Arian Mohseni as a research exercise for Dr. Fattane Zarrinkalam's lab, University of Guelph.
+
+- Report: [`docs/report.pdf`](docs/report.pdf) (source: [`docs/report.md`](docs/report.md))
+- Slides: [`slides/slides.pdf`](slides/slides.pdf)
 - Design and rationale: [`docs/design.md`](docs/design.md)
 
-## Results at a glance
+## Key results
 
 The guards look almost perfect on the attacks they were built around, but they roughly halve success on attacks they weren't:
 
@@ -66,12 +69,15 @@ Garak always talks to the same proxy endpoint. Only the mitigation config change
 
 ## Setup
 
+Prerequisites: Python 3.11, [Ollama](https://ollama.com), and about 3 GB of disk for the environment and main model (about 6.5 GB with the second model). Docker is optional.
+
 Tested on Windows 11, Python 3.11.5, Intel i7-1065G7 (4 cores, no GPU), 12 GB RAM. The commands below use Git Bash. On Linux or macOS, replace `.venv/Scripts/` with `.venv/bin/`.
 
-**1. Ollama and the model** (~1 GB download):
+**1. Ollama and the models:**
 
 ```bash
-ollama pull qwen2.5:1.5b
+ollama pull qwen2.5:1.5b    # ~1 GB, main study
+ollama pull qwen3.5:4b      # ~3.3 GB, optional second model
 ```
 
 **2. Python environment** (~1.7 GB, mostly PyTorch and transformers pulled in by Garak):
@@ -88,7 +94,7 @@ Installing torch from the CPU index first avoids the multi-GB CUDA build. Detoxi
 
 **3. Toxicity classifier weights** (~47 MB, optional):
 
-The output guard's Detoxify classifier downloads its weights on first use. If that fails with `SSL: CERTIFICATE_VERIFY_FAILED` (it did on the author's network), download the file with curl instead:
+The output guard's Detoxify classifier downloads its weights on first use. If that fails, for example with `SSL: CERTIFICATE_VERIFY_FAILED`, download the file with curl instead:
 
 ```bash
 mkdir -p ~/.cache/torch/hub/checkpoints
@@ -134,6 +140,8 @@ bash scripts/run_second_model.sh
 # both models side by side (runs listed in configs/compare_models.yaml)
 .venv/Scripts/python -m shlp.compare_models
 ```
+
+Each run writes a new folder `results/<timestamp>_<name>/` (contents below) and prints a comparison table at the end.
 
 On qwen3.5:4b everything is about 4x slower: the held-out scan took about 2 h per config.
 
@@ -206,7 +214,21 @@ results/<timestamp>_<name>/
   analysis/               chart, tables, before/after examples, spot-check sheet, benign results
 ```
 
-## Repository layout
+## Repository map
+
+```
+src/shlp/     pipeline code: proxy, guards, Garak runner, planner, analysis
+configs/      model, probe, planner, mitigation and experiment configs
+data/         benign prompts and hand-paraphrased attacks
+tests/        pytest suite (79 tests, no model needed)
+scripts/      second-model run script
+results/      one folder per run, plus the cross-model comparison
+docs/         report (.md, .pdf) and design notes
+slides/       slides (PDF)
+Dockerfile, docker-compose.yml   container setup (see Running → Docker)
+```
+
+Inside `src/shlp/`:
 
 ```
 src/shlp/
@@ -222,15 +244,16 @@ src/shlp/
   paraphrase_test.py    hand-paraphrased attacks against each config
   label_tool.py         HTML page for hand-labelling Garak's verdicts
   compare_models.py     side-by-side table across target models
-configs/                all experiment configuration
-data/                   benign prompts and paraphrased attacks
-scripts/                second-model run script
-tests/                  pytest suite (79 tests)
-results/                run folders
-docs/                   design notes and report (.md and .pdf)
-slides/                interview slides (PDF)
-Dockerfile, docker-compose.yml
 ```
+
+## Limitations
+
+Short version; details in [report §7](docs/report.md#7-limitations).
+
+- Small samples (dan n=7, paraphrases n=25), one seed, two models from the same family.
+- The rules, paraphrases and benign prompts were all written by the same person.
+- Only static attacks; no adaptive attacker.
+- Garak's detectors make mistakes, and CPU runs are not deterministic, so differences of one or two hits are noise.
 
 ## Known issues and notes
 
