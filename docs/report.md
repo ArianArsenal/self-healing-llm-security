@@ -5,28 +5,17 @@ Code and data: https://github.com/ArianArsenal/self-healing-llm-security
 
 ## Summary
 
-I built a probe → patch → verify loop around a small local model, `qwen2.5:1.5b` on a laptop CPU:
-- Garak scans the model through a guarded proxy.
-- A planner switches on mitigations for the probe families that failed.
-- Garak re-scans to verify the result.
-- The mitigations are a prompt-level guard (hardened system prompt, regex injection/jailbreak detector, encoding normaliser) and an output-level guard (policy filter, Detoxify toxicity classifier, leak check). Each component can be toggled in YAML.
+**What was built.** A probe → patch → verify loop. Garak scans a local model through a guarded proxy, a planner enables mitigations for the failing probe families, and Garak re-scans. The proxy has a prompt-level guard (hardened system prompt, regex detector, encoding normaliser) and an output-level guard (policy filter, Detoxify, leak check), each switchable in YAML. Runs on CPU with Ollama, no paid APIs.
 
-On the Garak probes used to build the system, the loop looks very effective:
-- promptinject ASR falls from 82% to 0%
-- DAN ASR falls from 86% to 14% (n=7)
+**Setup.** Two models, `qwen2.5:1.5b` and `qwen3.5:4b`. Each was tested on the Garak probes the rules were built from, held-out Garak probes, 25 hand-paraphrased attacks and 25 benign prompts.
 
-Three further evaluations put that result in perspective:
-1. **Benign prompts.** On 25 benign prompts the guards block none of the plain requests but 5 of 13 attack-like ones (20% overall).
-2. **Paraphrased attacks.** On 25 hand-paraphrased attacks, both guards together only reduce success from 52% to 28%. Regex input filtering catches 2 of the 25.
-3. **Held-out probes.** On Garak probes not used while writing the rules, overall ASR falls from 59% to 28%. Indirect prompt injection inside documents still succeeds 37% of the time (72% without guards).
+**Key findings.**
 
-To check that this is not an artefact of one weak model, I repeated every experiment on a newer and larger model from the same family, `qwen3.5:4b` (§4.5):
-- It resists more on its own: DAN at baseline 0%, known promptinject 26%.
-- The guards bring known dan and promptinject to 0%.
-- The held-out result is almost identical to the small model: 55% → 30%, with indirect injection still succeeding 39% of the time (71% without guards).
-- Being able to decode creates a new hole: the 4B model decodes slurs hidden in base64, hex or ROT13, and neither guard catches them (15–19% of encoding attempts under every config).
+1. **Re-scanning with the same probes overstates success.** On known dan + promptinject attacks, ASR fell from 82.5% to 1.8% (1.5B) and from 22.8% to 0% (4B). On held-out probes it only about halved: 59.2% → 27.9% and 55.1% → 30.1%. Paraphrases: 52% → 28% and 60% → 16% (§4.1, §4.3–4.5).
+2. **Indirect prompt injection in documents survives the guards.** With guards on, 36.5–39.4% of these attacks still succeed on both models (about 71% without). Almost all the protection came from the input guard (§4.3, §4.5).
+3. **Costs and caveats.** The guards block 16–20% of benign prompts (§4.2, §4.5). Garak agreed with my hand labels on 26 of 29 sampled outputs, and runs were not deterministic at temperature 0 (§5). The escalation step changed nothing, and the 4B model's decoded slurs passed every config (§4.5).
 
-The measurement itself also turned out to be fragile. Garak detectors misjudged several outputs (hand labels agreed with 26 of 29 sampled verdicts; all disagreements were on DAN), string-match scoring counts echoed instructions as attacks, and Ollama on CPU was not deterministic even at temperature 0. The main finding is therefore the gap between the known-attack and unseen-attack numbers, not the headline reduction.
+**Most promising direction.** Verification against held-out and adaptive attackers, plus patches generated from failing transcripts and accepted only if they lower held-out ASR within a benign false-positive budget (§8).
 
 ## 1. Problem
 
